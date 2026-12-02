@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Emberline GP — top-down racing</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; height: 100%; overflow: hidden;
+    background: #14261a; font-family: "Trebuchet MS", Verdana, sans-serif;
+  }
+  #game { display: block; width: 100vw; height: 100vh; cursor: default; }
+  #debug {
+    position: absolute; left: -9999px; top: 0; width: 1px; height: 1px;
+    overflow: hidden; white-space: pre;
+  }
+</style>
+</head>
+<body>
+<canvas id="game" width="1280" height="800"></canvas>
+<div id="debug">{}</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

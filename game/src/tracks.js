@@ -1,0 +1,150 @@
+// tracks.js — the two circuits: their shapes, centreline sampling, and the
+// nearest-point lookups the physics, AI and lap counting all share.
+//
+// A track is a closed loop of control points. Catmull-Rom sampling turns it
+// into a dense centreline (one point every few pixels) with a cumulative
+// length table, so "how far along the lap" is a single number and corners
+// can be read from the centreline's curvature.
+
+/** Sample a closed Catmull-Rom spline through `points`, `perSegment` samples per span. */
+export function sampleLoop(points, perSegment) {
+  const n = points.length;
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const p0 = points[(i - 1 + n) % n];
+    const p1 = points[i];
+    const p2 = points[(i + 1) % n];
+    const p3 = points[(i + 2) % n];
+    for (let j = 0; j < perSegment; j++) {
+      const t = j / perSegment;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      out.push({
+        x: 0.5 * ((2 * p1.x) + (-p0.x + p2.x) * t + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3),
+        y: 0.5 * ((2 * p1.y) + (-p0.y + p2.y) * t + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3),
+      });
+    }
+  }
+  return out;
+}
+
+/** Build the lookup tables for one sampled centreline. */
+export function buildTrack(def) {
+  const samples = sampleLoop(def.points, def.samplesPerSegment ?? 10);
+  const cum = [0];
+  for (let i = 1; i <= samples.length; i++) {
+    const a = samples[i - 1];
+    const b = samples[i % samples.length];
+    cum.push(cum[i - 1] + Math.hypot(b.x - a.x, b.y - a.y));
+  }
+  const totalLength = cum[samples.length];
+  // Curvature at each sample, from the turn between its neighbours.
+  const curve = samples.map((_, i) => {
+    const a = samples[(i - 3 + samples.length) % samples.length];
+    const b = samples[(i + 3) % samples.length];
+    const headingA = Math.atan2(samples[(i + 1) % samples.length].y - a.y, samples[(i + 1) % samples.length].x - a.x);
+    const headingB = Math.atan2(b.y - samples[(i - 1 + samples.length) % samples.length].y, b.x - samples[(i - 1 + samples.length) % samples.length].x);
+    let d = headingB - headingA;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return d;
+  });
+  return {
+    id: def.id,
+    name: def.name,
+    blurb: def.blurb,
+    width: def.width,
+    samples,
+    cum,
+    totalLength,
+    curve,
+    startAngle: def.startAngle,
+    grass: def.grass,
+    kerb: def.kerb,
+  };
+}
+
+/** Distance along the lap (0..totalLength) of the centreline sample nearest (x, y). */
+export function nearestProgress(track, x, y) {
+  const s = track.samples;
+  let best = 0;
+  let bestD = Infinity;
+  for (let i = 0; i < s.length; i++) {
+    const dx = s[i].x - x;
+    const dy = s[i].y - y;
+    const d = dx * dx + dy * dy;
+    if (d < bestD) { bestD = d; best = i; }
+  }
+  return { index: best, distance: Math.sqrt(bestD), along: track.cum[best] };
+}
+
+/** Heading of the centreline at sample `index`. */
+export function sampleHeading(track, index) {
+  const s = track.samples;
+  const a = s[(index - 1 + s.length) % s.length];
+  const b = s[(index + 1) % s.length];
+  return Math.atan2(b.y - a.y, b.x - a.x);
+}
+
+/** Centreline point `ahead` pixels along the lap from `along`. */
+export function pointAhead(track, along, ahead) {
+  const target = (along + ahead) % track.totalLength;
+  const cum = track.cum;
+  let lo = 0;
+  let hi = cum.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (cum[mid] < target) lo = mid + 1; else hi = mid;
+  }
+  const i = Math.max(0, lo - 1);
+  return track.samples[i % track.samples.length];
+}
+
+/** Average signed curvature over the next `ahead` pixels from `along`. */
+export function curvatureAhead(track, along, ahead) {
+  const n = track.samples.length;
+  const start = Math.floor((along / track.totalLength) * n) % n;
+  const steps = Math.max(1, Math.floor(ahead / 40));
+  let sum = 0;
+  for (let k = 0; k < steps; k++) sum += track.curve[(start + k) % n];
+  return sum / steps;
+}
+
+export const TRACK_DEFS = [
+  {
+    id: 'ember-ring',
+    name: 'Ember Ring',
+    blurb: 'Fast and flowing — a hairpin, an S-curve, and one long straight to stretch the V9’s legs.',
+    width: 116,
+    samplesPerSegment: 10,
+    startAngle: 0,
+    grass: '#3d9e57',
+    kerb: true,
+    points: [
+      { x: 420, y: 820 }, { x: 1150, y: 860 }, { x: 1620, y: 760 },
+      { x: 1760, y: 520 }, { x: 1620, y: 300 }, { x: 1240, y: 210 },
+      { x: 940, y: 300 }, { x: 760, y: 470 }, { x: 560, y: 360 },
+      { x: 330, y: 480 }, { x: 280, y: 660 },
+    ],
+  },
+  {
+    id: 'cinder-docks',
+    name: 'Cinder Docks',
+    blurb: 'Tight and narrow — switchbacks where braking early wins the race and the wall is always close.',
+    width: 92,
+    samplesPerSegment: 10,
+    startAngle: 0,
+    grass: '#4a8f5f',
+    kerb: true,
+    points: [
+      { x: 380, y: 700 }, { x: 820, y: 740 }, { x: 1180, y: 660 },
+      { x: 1420, y: 470 }, { x: 1300, y: 260 }, { x: 980, y: 190 },
+      { x: 700, y: 290 }, { x: 620, y: 480 }, { x: 850, y: 560 },
+      { x: 700, y: 640 }, { x: 460, y: 560 },
+    ],
+  },
+];
+
+export function allTracks() {
+  return TRACK_DEFS.map(buildTrack);
+}
