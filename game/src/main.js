@@ -143,6 +143,20 @@ function updateRace(dt) {
     if (car.finished) continue;
     const input = i === 0 ? drive : aiDrive(car, race.track, player, dt);
     const events = stepCar(car, input, race.track, dt);
+    // Stuck recovery: a car wedged against a wall at near-zero speed while
+    // trying to drive gets put back on the centreline (AI and autopilot
+    // only — a human driver presses R for the same).
+    if (i > 0 || game.autopilot) {
+      if (car.speed < 30 && input.throttle > 0) {
+        car.stuckT = (car.stuckT ?? 0) + dt;
+        if (car.stuckT > 1.5) {
+          resetCarToTrack(car, race.track);
+          car.stuckT = 0;
+        }
+      } else {
+        car.stuckT = 0;
+      }
+    }
     if (car.drifting) leaveTyreMarks(car);
     if (events.scraped) {
       spawnSparks(car, 3, '#ffb347');
@@ -293,6 +307,8 @@ function updateDebug() {
     bestLap: player ? player.bestLap : null,
     track: race ? race.track.name : null,
     car: player ? player.def.name : null,
+    frac: player && race ? Number((player.along / race.track.totalLength).toFixed(3)) : null,
+    checkpoints: player ? player.checkpoints : null,
   });
 }
 
