@@ -1,4 +1,4 @@
-// cars.js — the three race cars: their stats and their silhouettes.
+// cars.js — the four race cars: their stats and their silhouettes.
 //
 // Each car plays differently: top speed, acceleration, grip and steering
 // are the levers, and each body is drawn a different shape in its own
@@ -53,15 +53,27 @@ export const CAR_DEFS = [
     body: 'hatch',
     blurb: 'Top speed 600 · Launches hardest, brakes latest, grips everywhere.',
   },
+  {
+    id: 'hauler',
+    name: 'Terra Hauler',
+    tag: 'Pickup truck',
+    color: '#ff7a1a',
+    dark: '#8f3d05',
+    accent: '#22252b',
+    // A truck, not a car: heavy, grippy, launches hard and shrugs off the kerbs.
+    topSpeed: 630,
+    accel: 520,
+    brake: 840,
+    grip: 0.95,
+    steer: 2.25,
+    body: 'pickup',
+    blurb: 'Top speed 630 · A truck with a bed full of grip. Hard to push around.',
+  },
 ];
 
 /** The AI field: the three cars the player did not pick, in race order. */
 export function aiCarDefs(playerCarId) {
-  const rest = CAR_DEFS.filter((c) => c.id !== playerCarId);
-  // A fourth rival so the field is four cars: the spare slot runs a second
-  // Falcon GT in a different livery.
-  const fourth = { ...CAR_DEFS[1], id: 'falcon-2', name: 'Falcon GT', color: '#7b5cff', dark: '#46319e', accent: '#ffffff' };
-  return [rest[0], rest[1], fourth];
+  return CAR_DEFS.filter((c) => c.id !== playerCarId);
 }
 
 export function carDefById(id) {

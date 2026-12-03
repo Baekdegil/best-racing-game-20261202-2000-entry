@@ -1,11 +1,13 @@
 // shots.js — screenshot and test hooks, driven by the URL query.
 //
-//   ?shot=race     mid-race action on lap 2, just before the finish line
+//   ?shot=race     mid-race action, just before the finish line
+//                  (&track=N &car=N &weather=0|1 &lap=N to choose the scene)
 //   ?shot=start    the countdown lights, cars on the grid
 //   ?shot=select   the car and track select screen
 //   ?shot=results  the results screen after a finished race
 //   ?auto=1        autopilot drives the player's car (play-testing)
 //   ?test=lap      autopilot + writes the race outcome into #debug
+//                  (&track=N &car=N &weather=0|1 to choose the race)
 //
 // These are part of the game's own code: they only set up states the game
 // can reach by playing, so the screenshots are real renders of the game.
@@ -15,13 +17,14 @@ import { makeCarState } from './physics.js';
 import { assignAiPace } from './ai.js';
 import { makeRace } from './race.js';
 import { allTracks } from './tracks.js';
+import { weatherByIndex } from './weather.js';
 
 export function readQuery() {
   return new URLSearchParams(window.location.search);
 }
 
-/** Build a race with the chosen car and track, cars on the grid. */
-export function buildRace(game, carIndex, trackIndex) {
+/** Build a race with the chosen car, track and weather, cars on the grid. */
+export function buildRace(game, carIndex, trackIndex, weatherIndex = 0) {
   const tracks = allTracks();
   const track = tracks[trackIndex % tracks.length];
   const playerDef = game.carDefs[carIndex % game.carDefs.length];
@@ -29,7 +32,7 @@ export function buildRace(game, carIndex, trackIndex) {
   const rivals = aiCarDefs(playerDef.id);
   rivals.forEach((def, i) => cars.push(makeCarState(def, track, i + 1, 4)));
   assignAiPace(cars.slice(1));
-  game.race = makeRace(cars, track);
+  game.race = makeRace(cars, track, weatherByIndex(weatherIndex ?? 0));
   game.race.cars.forEach((car) => {
     car.lapStartTime = 0;
   });
@@ -52,7 +55,7 @@ export function applyShot(game, query) {
     return 'select';
   }
   if (shot === 'start') {
-    buildRace(game, 1, 0);
+    buildRace(game, Number(query.get('car') || 1), Number(query.get('track') || 0), Number(query.get('weather') || 0));
     game.screen = 'race';
     game.race.state = 'countdown';
     game.race.countdownT = 1.6;
@@ -79,18 +82,22 @@ export function applyShot(game, query) {
   }
   if (shot === 'race') {
     // Mid-race on lap 2, just before the finish line, at speed, rivals close.
-    buildRace(game, 1, 0);
+    buildRace(game, Number(query.get('car') || 1), Number(query.get('track') || 0), Number(query.get('weather') || 0));
     const race = game.race;
     race.state = 'racing';
     race.raceTime = 52.4;
     const track = race.track;
     const lap = Number(query.get('lap') || 2);
+    // The cars sit just past the finish line on the long straight, at speed:
+    // the gantry stays in frame behind them and nobody has to brake for the
+    // closing curve in the shot's short roll.
+    const fracBase = Number(query.get('frac') || 0.06);
     race.cars.forEach((car, i) => {
       car.lap = lap;
       car.checkpoints = 3;
       car.lapStartTime = 0;
       car.bestLap = 47.8 + i * 0.9;
-      const frac = 0.88 - i * 0.012;
+      const frac = fracBase - i * 0.012;
       const idx = Math.floor(frac * track.samples.length);
       const p = track.samples[idx % track.samples.length];
       const heading = Math.atan2(
@@ -110,7 +117,8 @@ export function applyShot(game, query) {
     });
     game.screen = 'race';
     game.autopilot = true; // the shot drives itself, so the cars stay at speed
-    game.shotWarmup = 1.4; // let it run briefly, then freeze the moment
+    game.shotWarmup = 0.35; // a brief roll, then freeze the moment: the cars
+    // are still at speed on the road, just short of the finish line
     return 'race';
   }
   return null;

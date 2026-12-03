@@ -29,6 +29,7 @@ const game = {
   screen: 'title', // title | select | race | results
   carIndex: 1,
   trackIndex: 0,
+  weatherIndex: 0,
   carDefs: CAR_DEFS,
   race: null,
   buttons: [],
@@ -53,7 +54,7 @@ const game = {
 installInput(canvas);
 
 function startRace() {
-  buildRace(game, game.carIndex, game.trackIndex);
+  buildRace(game, game.carIndex, game.trackIndex, game.weatherIndex);
   game.screen = 'race';
   game.race.state = 'countdown';
   game.race.countdownT = 0;
@@ -98,6 +99,15 @@ function spawnDust(car) {
   });
 }
 
+function spawnSmoke(car) {
+  game.particles.push({
+    x: car.x - Math.cos(car.angle) * 16 + (Math.random() - 0.5) * 14,
+    y: car.y - Math.sin(car.angle) * 16 + (Math.random() - 0.5) * 14,
+    vx: (Math.random() - 0.5) * 30, vy: (Math.random() - 0.5) * 30,
+    life: 0.9, maxLife: 0.9, size: 5 + Math.random() * 6, color: '#d8d8d8',
+  });
+}
+
 function leaveTyreMarks(car) {
   const fx = Math.cos(car.angle);
   const fy = Math.sin(car.angle);
@@ -123,6 +133,8 @@ function updateRace(dt) {
       race.lights = lights;
       beep(440, 0.12);
     }
+    // Rev the engines on the grid while the lights count down.
+    updateEngine(200 + Math.sin(race.countdownT * 9) * 140, 720, 1, false, false);
     if (race.countdownT >= 2.4) {
       race.state = 'racing';
       race.raceTime = 0;
@@ -137,12 +149,13 @@ function updateRace(dt) {
   race.raceTime += dt;
   const player = race.cars[0];
   const drive = game.autopilot ? aiDrive(player, race.track, player, dt) : readDrive();
+  const mods = race.weather ?? { grip: 1, top: 1 };
 
   for (let i = 0; i < race.cars.length; i++) {
     const car = race.cars[i];
     if (car.finished) continue;
     const input = i === 0 ? drive : aiDrive(car, race.track, player, dt);
-    const events = stepCar(car, input, race.track, dt);
+    const events = stepCar(car, input, race.track, dt, mods);
     // Stuck recovery: a car wedged against a wall at near-zero speed while
     // trying to drive gets put back on the centreline (AI and autopilot
     // only — a human driver presses R for the same).
@@ -157,7 +170,10 @@ function updateRace(dt) {
         car.stuckT = 0;
       }
     }
-    if (car.drifting) leaveTyreMarks(car);
+    if (car.drifting) {
+      leaveTyreMarks(car);
+      if (Math.random() < 0.6) spawnSmoke(car);
+    }
     if (events.scraped) {
       spawnSparks(car, 3, '#ffb347');
       if (i === 0) game.shakeT = 0.22;
@@ -212,6 +228,7 @@ function handleMenuClick() {
     else if (b.id === 'go') startRace();
     else if (b.id === 'again') startRace();
     else if (b.id === 'change') game.screen = 'select';
+    else if (b.weather !== undefined) game.weatherIndex = b.weather;
     else if (b.car !== undefined) game.carIndex = b.car;
     else if (b.track !== undefined) game.trackIndex = b.track;
     return;
@@ -248,6 +265,7 @@ function update(dt) {
     if (wasPressed('ArrowRight') || wasPressed('KeyD')) game.carIndex = (game.carIndex + 1) % CAR_DEFS.length;
     if (wasPressed('ArrowUp') || wasPressed('KeyW')) game.trackIndex = (game.trackIndex + TRACK_DEFS.length - 1) % TRACK_DEFS.length;
     if (wasPressed('ArrowDown') || wasPressed('KeyS')) game.trackIndex = (game.trackIndex + 1) % TRACK_DEFS.length;
+    if (wasPressed('KeyV')) game.weatherIndex = (game.weatherIndex + 1) % 2;
     if (wasPressed('Enter')) startRace();
     if (wasPressed('Escape')) game.screen = 'title';
     return;
@@ -265,27 +283,47 @@ function update(dt) {
   updateRace(dt);
   updateParticles(dt);
 
-  if (game.finishDelay > 0) {
+  // In play-test mode the race keeps running after the player finishes, so
+  // every rival has to drive to the line for real — the results screen's
+  // estimated finish times would fake the test.
+  if (game.finishDelay > 0 && !game.testMode) {
     game.finishDelay -= dt;
     if (game.finishDelay <= 0) openResults();
   }
 
-  if (game.testMode && !game.testDone && game.race.cars[0].finished) {
-    game.testDone = true;
-    const player = game.race.cars[0];
-    const positions = racePositions(game.race);
-    const outcome = {
-      test: 'lap',
-      finished: true,
-      position: positions.indexOf(player) + 1,
-      laps: player.lap,
-      lapTimes: player.lapTimes,
-      raceTime: game.race.raceTime,
-      bestLap: player.bestLap,
-    };
-    debugEl.textContent = JSON.stringify(outcome);
-    document.title = `TEST DONE pos=${outcome.position}`;
-    game.frozen = true;
+  // Play-test mode: report once every car has finished, or the race times
+  // out (180 s) — a car that never finishes is a stuck car, and the report
+  // must say so instead of silently passing on the player's finish alone.
+  if (game.testMode && !game.testDone) {
+    const allFinished = game.race.cars.every((c) => c.finished);
+    const timedOut = game.race.raceTime > 180;
+    if (allFinished || timedOut) {
+      game.testDone = true;
+      const player = game.race.cars[0];
+      const positions = racePositions(game.race);
+      const outcome = {
+        test: 'lap',
+        finished: allFinished,
+        timedOut,
+        position: positions.indexOf(player) + 1,
+        laps: player.lap,
+        lapTimes: player.lapTimes,
+        raceTime: game.race.raceTime,
+        bestLap: player.bestLap,
+        track: game.race.track.name,
+        weather: game.race.weather ? game.race.weather.id : 'clear',
+        cars: game.race.cars.map((c) => ({
+          name: c.def.name,
+          finished: c.finished,
+          finishTime: c.finishTime,
+          lap: c.lap,
+          frac: Number((c.along / game.race.track.totalLength).toFixed(3)),
+        })),
+      };
+      debugEl.textContent = JSON.stringify(outcome);
+      document.title = `TEST DONE pos=${outcome.position}`;
+      game.frozen = true;
+    }
   }
 }
 
@@ -357,7 +395,9 @@ if (shotScreen) {
 if (game.testMode && !game.race) {
   // ?test=lap with no shot: start a race and let the autopilot drive it.
   const testTrack = Number(query.get('track') || 0);
-  buildRace(game, 1, testTrack);
+  const testCar = Number(query.get('car') || 1);
+  const testWeather = Number(query.get('weather') || 0);
+  buildRace(game, testCar, testTrack, testWeather);
   game.screen = 'race';
   game.race.state = 'racing';
   game.race.raceTime = 0;

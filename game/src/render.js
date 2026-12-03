@@ -7,6 +7,7 @@
 import { TOTAL_LAPS } from './physics.js';
 import { formatShortTime, formatTime, racePositions } from './race.js';
 import { sampleHeading } from './tracks.js';
+import { drawRain, drawRainTint } from './weather.js';
 
 const VIEW_W = 1280;
 const VIEW_H = 800;
@@ -35,6 +36,7 @@ function trackDecor(track) {
       if (d < dmin) dmin = d;
     }
     if (Math.sqrt(dmin) < track.width / 2 + 46) continue;
+    if (track.sea && y > 880) continue; // nothing grows on the beach or in the sea
     const r = rnd();
     if (r < 0.55) decor.trees.push({ x, y, r: 12 + rnd() * 16 });
     else if (r < 0.7) decor.rocks.push({ x, y, r: 5 + rnd() * 8 });
@@ -113,6 +115,30 @@ export function drawCar(ctx, car, isPlayer, time) {
     ctx.fillRect(-24, -11, 3, 22);
     ctx.fillStyle = def.dark;
     ctx.fillRect(20, -13, 4, 26); // spoiler
+  } else if (def.body === 'pickup') {
+    // Pickup truck: long bonnet, cab, open bed with rails, chunky wheels.
+    ctx.fillStyle = '#111';
+    for (const [wx, wy] of [[-15, -14], [-15, 14], [14, -14], [14, 14]]) {
+      roundRect(ctx, wx - 8, wy - 5, 16, 10, 3);
+      ctx.fill();
+    }
+    ctx.fillStyle = def.color;
+    roundRect(ctx, -26, -12, 52, 24, 6);
+    ctx.fill();
+    ctx.fillStyle = def.dark;
+    roundRect(ctx, -26, -10, 18, 20, 4); // open bed
+    ctx.fill();
+    ctx.fillStyle = def.accent;
+    ctx.fillRect(-26, -12, 18, 2);
+    ctx.fillRect(-26, 10, 18, 2);
+    ctx.fillStyle = def.dark;
+    roundRect(ctx, -6, -10, 16, 20, 4); // cab
+    ctx.fill();
+    ctx.fillStyle = '#cfe8ff';
+    roundRect(ctx, 4, -8, 6, 16, 2); // windshield
+    ctx.fill();
+    ctx.fillStyle = def.color;
+    ctx.fillRect(10, -12, 16, 24); // bonnet
   } else {
     // Rally hatch: boxy, roof rails, chunky wheels.
     ctx.fillStyle = '#111';
@@ -162,7 +188,7 @@ function drawTrack(ctx, track, time) {
   ctx.fillStyle = track.grass;
   ctx.fillRect(-2600, -2600, 9000, 7000);
   ctx.save();
-  ctx.fillStyle = 'rgba(255,255,255,0.05)';
+  ctx.fillStyle = `rgba(255,255,255,${track.stripe ?? 0.05})`;
   for (let y = -2600; y < 4400; y += 160) ctx.fillRect(-2600, y, 9000, 80);
   ctx.restore();
 
@@ -199,6 +225,25 @@ function drawTrack(ctx, track, time) {
   }
 
   // Asphalt: white edge, dark surface, dashed centre line.
+  // (A coastal track also gets its sea: beach, then blue water with waves,
+  // along the south edge of the world, drawn before the asphalt so the
+  // road paints over the shoreline where they meet.)
+  if (track.sea) {
+    ctx.fillStyle = '#e8d5a4';
+    ctx.fillRect(-2600, 880, 9000, 40);
+    ctx.fillStyle = '#2f7fb8';
+    ctx.fillRect(-2600, 920, 9000, 3480);
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.lineWidth = 3;
+    for (let y = 980; y < 4400; y += 130) {
+      ctx.beginPath();
+      for (let x = -2600; x < 6400; x += 90) {
+        const yy = y + Math.sin(x * 0.01 + y * 0.7) * 6;
+        if (x === -2600) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
+      }
+      ctx.stroke();
+    }
+  }
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   path();
@@ -255,15 +300,32 @@ function drawStartLine(ctx, track) {
     }
   }
   ctx.restore();
-  // Gantry posts and banner.
+  // Gantry posts and a banner beam across the track, just past the line.
   for (const side of [-1, 1]) {
     ctx.fillStyle = '#22252b';
-    ctx.fillRect(s.x + nx * side * (half + 14) - 5, s.y + ny * side * (half + 14) - 5, 10, 10);
+    ctx.fillRect(s.x + nx * side * (half + 20) - 8, s.y + ny * side * (half + 20) - 8, 16, 16);
     ctx.fillStyle = '#ffd23e';
-    ctx.fillRect(s.x + nx * side * (half + 14) - 5, s.y + ny * side * (half + 14) - 5, 10, 4);
+    ctx.fillRect(s.x + nx * side * (half + 20) - 8, s.y + ny * side * (half + 20) - 8, 16, 6);
   }
   ctx.save();
-  ctx.translate(s.x + Math.cos(h) * 0, s.y);
+  ctx.translate(s.x + Math.cos(h) * 34, s.y + Math.sin(h) * 34);
+  ctx.rotate(h);
+  ctx.fillStyle = '#22252b';
+  ctx.fillRect(-13, -half - 16, 26, 2 * half + 32);
+  ctx.fillStyle = '#ffd23e';
+  ctx.fillRect(-13, -half - 16, 26, 4);
+  ctx.fillRect(-13, half + 12, 26, 4);
+  ctx.restore();
+  ctx.save();
+  ctx.translate(s.x + Math.cos(h) * 34, s.y + Math.sin(h) * 34);
+  ctx.rotate(h + Math.PI / 2);
+  ctx.font = 'bold 20px "Trebuchet MS", Verdana, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffd23e';
+  ctx.fillText('FINISH', 0, 7);
+  ctx.restore();
+  ctx.save();
+  ctx.translate(s.x, s.y);
   ctx.rotate(h + Math.PI / 2);
   ctx.font = 'bold 20px "Trebuchet MS", Verdana, sans-serif';
   ctx.textAlign = 'center';
@@ -300,24 +362,24 @@ function drawParticles(ctx, particles) {
 }
 
 function drawSpeedLines(ctx, speed, maxSpeed) {
-  const strength = Math.max(0, (speed - maxSpeed * 0.62) / (maxSpeed * 0.38));
+  const strength = Math.max(0, (speed - maxSpeed * 0.55) / (maxSpeed * 0.45));
   if (strength <= 0) return;
   ctx.save();
-  ctx.strokeStyle = `rgba(255,255,255,${0.35 * strength})`;
+  ctx.strokeStyle = `rgba(255,255,255,${0.45 * strength})`;
   ctx.lineWidth = 3;
   ctx.lineCap = 'round';
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < 22; i++) {
     const edge = i % 4;
     let x;
     let y;
-    const t = (performance.now() / 28 + i * 97) % 1;
-    if (edge === 0) { x = 20 + t * 200; y = 30 + i * 53; }
-    else if (edge === 1) { x = VIEW_W - 20 - t * 200; y = 60 + i * 53; }
-    else if (edge === 2) { x = 40 + i * 83; y = 20 + t * 160; }
-    else { x = 80 + i * 83; y = VIEW_H - 20 - t * 160; }
+    const t = (performance.now() / 22 + i * 97) % 1;
+    if (edge === 0) { x = 20 + t * 240; y = 30 + i * 36; }
+    else if (edge === 1) { x = VIEW_W - 20 - t * 240; y = 60 + i * 36; }
+    else if (edge === 2) { x = 40 + i * 56; y = 20 + t * 200; }
+    else { x = 80 + i * 56; y = VIEW_H - 20 - t * 200; }
     ctx.beginPath();
     ctx.moveTo(x, y);
-    ctx.lineTo(x + (edge < 2 ? 46 * strength : 0), y + (edge >= 2 ? 46 * strength : 0));
+    ctx.lineTo(x + (edge < 2 ? 64 * strength : 0), y + (edge >= 2 ? 64 * strength : 0));
     ctx.stroke();
   }
   ctx.restore();
@@ -371,6 +433,14 @@ function drawHud(ctx, game) {
   ctx.fillStyle = '#9fe8b4';
   ctx.font = 'bold 18px "Trebuchet MS", Verdana, sans-serif';
   ctx.fillText(`BEST LAP  ${formatTime(player.bestLap)}`, 32, VIEW_H - 26);
+
+  // Top-centre: where you are racing, and in what weather.
+  panel(ctx, VIEW_W / 2 - 170, 14, 340, 40);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 20px "Trebuchet MS", Verdana, sans-serif';
+  ctx.fillText(`${race.track.name.toUpperCase()}${race.weather && race.weather.rain ? '  ·  RAIN' : ''}`, VIEW_W / 2, 42);
+  ctx.textAlign = 'left';
 
   drawMinimap(ctx, game);
 
@@ -477,7 +547,12 @@ export function drawRace(ctx, game, time) {
   const maxSpeed = Math.max(...race.cars.map((c) => c.def.topSpeed));
 
   // Camera: chase the player with a lookahead, zoom out a touch at speed.
-  const zoom = 0.66 - Math.min(0.12, Math.abs(player.speed) * 0.00012);
+  // On the start lights the camera sweeps in from wide, so the start
+  // feels like a start.
+  let zoom = 0.76 - Math.min(0.16, Math.abs(player.speed) * 0.00016);
+  if (race.state === 'countdown') {
+    zoom = 0.54 + Math.min(1, race.countdownT / 2.4) * 0.22;
+  }
   const look = 70;
   const camX = player.x + Math.cos(player.angle) * look;
   const camY = player.y + Math.sin(player.angle) * look;
@@ -502,6 +577,10 @@ export function drawRace(ctx, game, time) {
   ctx.restore();
 
   drawSpeedLines(ctx, Math.abs(player.speed), maxSpeed);
+  if (race.weather && race.weather.rain) {
+    drawRainTint(ctx, VIEW_W, VIEW_H);
+    drawRain(ctx, time, VIEW_W, VIEW_H);
+  }
   drawHud(ctx, game);
   if (race.state === 'countdown') drawCountdown(ctx, game);
   if (game.paused) {

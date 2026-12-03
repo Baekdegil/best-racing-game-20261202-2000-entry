@@ -10,10 +10,11 @@ import { TOTAL_LAPS } from './physics.js';
 export const CHECKPOINT_FRACTIONS = [0.25, 0.5, 0.75];
 
 /** A fresh race: cars, timers and the countdown state. */
-export function makeRace(cars, track) {
+export function makeRace(cars, track, weather = null) {
   return {
     cars,
     track,
+    weather,
     state: 'countdown', // countdown | racing | finished
     countdownT: 0,
     lights: 0,

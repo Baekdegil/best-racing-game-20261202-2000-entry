@@ -7,6 +7,7 @@ import { TRACK_DEFS, sampleLoop } from './tracks.js';
 import { TOTAL_LAPS } from './physics.js';
 import { formatTime, racePositions } from './race.js';
 import { buttonHit } from './input.js';
+import { WEATHER_MODES } from './weather.js';
 
 const W = 1280;
 const H = 800;
@@ -66,7 +67,7 @@ function menuBackdrop(ctx, trackDef, time) {
   ctx.fillStyle = '#ffd23e';
   ctx.font = 'bold 15px "Trebuchet MS", Verdana, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('A COMPLETE RACING GAME · 3 LAPS · 4 CARS · 2 TRACKS', W / 2, H - 26);
+  ctx.fillText('A COMPLETE RACING GAME · 3 LAPS · 4 CARS · 3 TRACKS · RAIN OR SHINE', W / 2, H - 26);
   ctx.restore();
 }
 
@@ -117,54 +118,55 @@ export function drawSelect(ctx, game, time) {
   ctx.fillText('PICK YOUR CAR', W / 2, 84);
   const buttons = [];
   CAR_DEFS.forEach((car, i) => {
-    const x = 150 + i * 340;
+    const x = 32 + i * 308;
     const y = 110;
     const selected = game.carIndex === i;
     ctx.fillStyle = selected ? 'rgba(255,210,62,0.16)' : 'rgba(12,16,22,0.8)';
-    roundRect(ctx, x, y, 300, 250, 14);
+    roundRect(ctx, x, y, 292, 250, 14);
     ctx.fill();
     ctx.strokeStyle = selected ? '#ffd23e' : 'rgba(255,255,255,0.3)';
     ctx.lineWidth = selected ? 3 : 2;
-    roundRect(ctx, x, y, 300, 250, 14);
+    roundRect(ctx, x, y, 292, 250, 14);
     ctx.stroke();
     // The car, drawn big, facing right.
     ctx.save();
-    ctx.translate(x + 150, y + 78);
+    ctx.translate(x + 146, y + 78);
     ctx.scale(2.4, 2.4);
     drawCarMini(ctx, car);
     ctx.restore();
     ctx.fillStyle = car.color;
     ctx.font = 'bold 28px "Trebuchet MS", Verdana, sans-serif';
-    ctx.fillText(car.name, x + 150, y + 168);
+    ctx.fillText(car.name, x + 146, y + 168);
     ctx.fillStyle = '#ffd23e';
     ctx.font = 'bold 17px "Trebuchet MS", Verdana, sans-serif';
-    ctx.fillText(car.tag.toUpperCase(), x + 150, y + 194);
+    ctx.fillText(car.tag.toUpperCase(), x + 146, y + 194);
     ctx.fillStyle = '#ddd';
     ctx.font = '15px "Trebuchet MS", Verdana, sans-serif';
     ctx.textAlign = 'center';
-    wrapText(ctx, car.blurb, x + 150, y + 216, 268, 19);
+    wrapText(ctx, car.blurb, x + 146, y + 216, 262, 19);
     ctx.textAlign = 'left';
-    buttons.push({ id: `car-${i}`, label: '', x, y, w: 300, h: 250, car: i });
+    buttons.push({ id: `car-${i}`, label: '', x, y, w: 292, h: 250, car: i });
   });
 
   ctx.fillStyle = '#fff';
   ctx.font = 'bold 44px "Trebuchet MS", Verdana, sans-serif';
   ctx.fillText('PICK YOUR TRACK', W / 2, 440);
+  const TRACK_COLORS = { 'ember-ring': '#ff8a7a', 'cinder-docks': '#9fe8b4', 'sunset-coast': '#ffd23e' };
   TRACK_DEFS.forEach((track, i) => {
-    const x = 240 + i * 410;
-    const y = 462;
+    const x = 40 + i * 410;
+    const y = 458;
     const selected = game.trackIndex === i;
     ctx.fillStyle = selected ? 'rgba(255,210,62,0.16)' : 'rgba(12,16,22,0.8)';
-    roundRect(ctx, x, y, 370, 150, 14);
+    roundRect(ctx, x, y, 380, 158, 14);
     ctx.fill();
     ctx.strokeStyle = selected ? '#ffd23e' : 'rgba(255,255,255,0.3)';
     ctx.lineWidth = selected ? 3 : 2;
-    roundRect(ctx, x, y, 370, 150, 14);
+    roundRect(ctx, x, y, 380, 158, 14);
     ctx.stroke();
     // Mini track shape.
     const pts = sampleLoop(track.points, 6);
     ctx.save();
-    ctx.translate(x + 70, y + 75);
+    ctx.translate(x + 70, y + 79);
     ctx.scale(0.075, 0.075);
     ctx.translate(-1000, -550);
     ctx.beginPath();
@@ -177,16 +179,30 @@ export function drawSelect(ctx, game, time) {
     ctx.stroke();
     ctx.restore();
     ctx.textAlign = 'left';
-    ctx.fillStyle = track.id === 'ember-ring' ? '#ff8a7a' : '#9fe8b4';
+    ctx.fillStyle = TRACK_COLORS[track.id] ?? '#fff';
     ctx.font = 'bold 26px "Trebuchet MS", Verdana, sans-serif';
-    ctx.fillText(track.name, x + 150, y + 52);
+    ctx.fillText(track.name, x + 150, y + 50);
     ctx.fillStyle = '#ddd';
-    ctx.font = '16px "Trebuchet MS", Verdana, sans-serif';
-    wrapText(ctx, track.blurb, x + 150, y + 80, 205, 20);
-    buttons.push({ id: `track-${i}`, label: '', x, y, w: 370, h: 150, track: i });
+    ctx.font = '15px "Trebuchet MS", Verdana, sans-serif';
+    wrapText(ctx, track.blurb, x + 150, y + 76, 215, 18);
+    buttons.push({ id: `track-${i}`, label: '', x, y, w: 380, h: 158, track: i });
   });
 
-  const go = { id: 'go', label: 'START RACE  ▶', x: W / 2 - 170, y: 648, w: 340, h: 64 };
+  // Weather: dry asphalt or a slick, rainy track.
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 22px "Trebuchet MS", Verdana, sans-serif';
+  ctx.fillText('WEATHER', W / 2, 628);
+  WEATHER_MODES.forEach((mode, i) => {
+    const b = { id: `weather-${i}`, label: mode.name, x: W / 2 - 250 + i * 260, y: 636, w: 240, h: 40, weather: i };
+    drawButton(ctx, b, game.weatherIndex === i);
+    buttons.push(b);
+  });
+  ctx.fillStyle = '#9fe8b4';
+  ctx.font = '17px "Trebuchet MS", Verdana, sans-serif';
+  ctx.fillText(`${WEATHER_MODES[game.weatherIndex].blurb}  ·  press V to toggle`, W / 2, 694);
+
+  const go = { id: 'go', label: 'START RACE  ▶', x: W / 2 - 170, y: 706, w: 340, h: 52 };
   drawButton(ctx, go, true);
   buttons.push(go);
   const back = { id: 'back', label: '‹ BACK', x: 24, y: 24, w: 130, h: 46 };
@@ -228,6 +244,26 @@ function drawCarMini(ctx, car) {
     ctx.fillStyle = '#cfe8ff';
     ctx.beginPath();
     ctx.roundRect(2, -8, 9, 16, 3);
+    ctx.fill();
+  } else if (car.body === 'pickup') {
+    for (const [wx, wy] of [[-15, -14], [-15, 14], [14, -14], [14, 14]]) {
+      ctx.fillRect(wx - 8, wy - 5, 16, 10);
+    }
+    ctx.fillStyle = car.color;
+    ctx.beginPath();
+    ctx.roundRect(-26, -12, 52, 24, 6);
+    ctx.fill();
+    ctx.fillStyle = car.dark;
+    ctx.beginPath();
+    ctx.roundRect(-26, -10, 18, 20, 4);
+    ctx.fill();
+    ctx.fillStyle = car.dark;
+    ctx.beginPath();
+    ctx.roundRect(-6, -10, 16, 20, 4);
+    ctx.fill();
+    ctx.fillStyle = '#cfe8ff';
+    ctx.beginPath();
+    ctx.roundRect(4, -8, 6, 16, 2);
     ctx.fill();
   } else {
     for (const [wx, wy] of [[-15, -14], [-15, 14], [14, -14], [14, 14]]) {

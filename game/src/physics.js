@@ -45,9 +45,10 @@ export function makeCarState(def, track, gridSlot, gridTotal) {
 /**
  * Step one car for `dt` seconds.
  * `drive` is { throttle: 0..1, brake: 0..1, steer: -1..1, handbrake: bool }.
+ * `mods` is the weather: { grip, top } multipliers on grip and top speed.
  * Returns events the race layer cares about: { scraped, drifted, offTrack }.
  */
-export function stepCar(car, drive, track, dt) {
+export function stepCar(car, drive, track, dt, mods = { grip: 1, top: 1 }) {
   const def = car.def;
   const fx = Math.cos(car.angle);
   const fy = Math.sin(car.angle);
@@ -64,7 +65,7 @@ export function stepCar(car, drive, track, dt) {
   car.along = near.along;
 
   // --- longitudinal: throttle, brake, drag, surface limits ---
-  const top = def.topSpeed * (car.offTrack ? 0.52 : 1);
+  const top = def.topSpeed * mods.top * (car.offTrack ? 0.52 : 1);
   if (drive.throttle > 0 && forwardSpeed < top) {
     forwardSpeed += def.accel * drive.throttle * dt * (car.offTrack ? 0.55 : 1);
   }
@@ -85,7 +86,7 @@ export function stepCar(car, drive, track, dt) {
   car.angle += drive.steer * def.steer * steerAuthority * direction * dt;
 
   // --- lateral grip: the handbrake (and high speed) lets the tail out ---
-  const gripRate = drive.handbrake ? 1.6 : 8.5 * def.grip;
+  const gripRate = drive.handbrake ? 1.6 : 8.5 * def.grip * mods.grip;
   const gripKeep = Math.exp(-gripRate * dt);
   lateralSpeed *= gripKeep;
   car.drifting = drive.handbrake && Math.abs(forwardSpeed) > 180 && Math.abs(lateralSpeed) > 40;

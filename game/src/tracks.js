@@ -1,4 +1,4 @@
-// tracks.js — the two circuits: their shapes, centreline sampling, and the
+// tracks.js — the three circuits: their shapes, centreline sampling, and the
 // nearest-point lookups the physics, AI and lap counting all share.
 //
 // A track is a closed loop of control points. Catmull-Rom sampling turns it
@@ -60,6 +60,8 @@ export function buildTrack(def) {
     curve,
     startAngle: def.startAngle,
     grass: def.grass,
+    stripe: def.stripe ?? 0.05,
+    sea: def.sea ?? false,
     kerb: def.kerb,
   };
 }
@@ -141,6 +143,24 @@ export const TRACK_DEFS = [
       { x: 1800, y: 560 }, { x: 1760, y: 330 }, { x: 1400, y: 210 },
       { x: 920, y: 230 }, { x: 600, y: 360 }, { x: 640, y: 590 },
       { x: 420, y: 640 },
+    ],
+  },
+  {
+    id: 'sunset-coast',
+    name: 'Sunset Coast',
+    blurb: 'A coastal climb — a long sea straight, a hairpin up the cliff, and a sweeping S back down to the sand.',
+    width: 108,
+    samplesPerSegment: 10,
+    startAngle: 0,
+    grass: '#c9a86a',
+    stripe: 0.09,
+    sea: true,
+    kerb: true,
+    points: [
+      { x: 400, y: 800 }, { x: 980, y: 840 }, { x: 1520, y: 800 },
+      { x: 1800, y: 620 }, { x: 1740, y: 360 }, { x: 1420, y: 240 },
+      { x: 1060, y: 280 }, { x: 880, y: 400 }, { x: 760, y: 520 },
+      { x: 560, y: 520 }, { x: 380, y: 620 }, { x: 300, y: 720 },
     ],
   },
 ];
