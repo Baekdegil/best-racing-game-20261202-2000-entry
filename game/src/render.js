@@ -181,6 +181,44 @@ export function drawCar(ctx, car, isPlayer, time) {
     ctx.fillRect(-27, -13, 54, 3);
     ctx.fillStyle = def.dark;
     ctx.fillRect(-27, -15, 4, 30); // rear spoiler
+  } else if (def.body === 'kart') {
+    // Featherweight kart: tiny exposed wheels, short low body, big rear wing.
+    ctx.fillStyle = '#111';
+    for (const [wx, wy] of [[-13, -13], [-13, 13], [11, -13], [11, 13]]) {
+      roundRect(ctx, wx - 6, wy - 4, 12, 8, 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = def.color;
+    roundRect(ctx, -20, -9, 40, 18, 6);
+    ctx.fill();
+    ctx.fillStyle = def.dark;
+    ctx.beginPath();
+    ctx.arc(-2, 0, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = def.accent;
+    ctx.fillRect(-22, -11, 3, 22);
+    ctx.fillStyle = def.dark;
+    ctx.fillRect(-22, -13, 4, 26); // rear wing
+  } else if (def.body === 'gt') {
+    // Heavy GT: long low body, wide stance, huge rear wing.
+    ctx.fillStyle = '#111';
+    for (const [wx, wy] of [[-16, -14], [-16, 14], [14, -14], [14, 14]]) {
+      roundRect(ctx, wx - 7, wy - 5, 14, 10, 3);
+      ctx.fill();
+    }
+    ctx.fillStyle = def.color;
+    roundRect(ctx, -28, -11, 56, 22, 7);
+    ctx.fill();
+    ctx.fillStyle = def.dark;
+    roundRect(ctx, -10, -9, 22, 18, 6);
+    ctx.fill();
+    ctx.fillStyle = '#cfe8ff';
+    roundRect(ctx, 0, -8, 10, 16, 3);
+    ctx.fill();
+    ctx.fillStyle = def.accent;
+    ctx.fillRect(-28, -11, 3, 22);
+    ctx.fillStyle = def.dark;
+    ctx.fillRect(-30, -15, 4, 30); // rear wing
   } else {
     // Rally hatch: boxy, roof rails, chunky wheels.
     ctx.fillStyle = '#111';
@@ -501,12 +539,14 @@ function drawHud(ctx, game) {
   ctx.font = 'bold 18px "Trebuchet MS", Verdana, sans-serif';
   ctx.fillText(`BEST LAP  ${formatTime(player.bestLap)}`, 32, VIEW_H - 26);
 
-  // Top-centre: where you are racing, and in what weather.
-  panel(ctx, VIEW_W / 2 - 170, 14, 340, 40);
+  // Top-centre: where you are racing, in what weather — and which
+  // championship round, when a championship is running.
+  panel(ctx, VIEW_W / 2 - 190, 14, 380, 40);
   ctx.textAlign = 'center';
   ctx.fillStyle = '#fff';
   ctx.font = 'bold 20px "Trebuchet MS", Verdana, sans-serif';
-  ctx.fillText(`${race.track.name.toUpperCase()}${race.weather && race.weather.rain ? '  ·  RAIN' : ''}`, VIEW_W / 2, 42);
+  const champTag = game.champ ? `  ·  ROUND ${game.champ.round + 1}/3` : '';
+  ctx.fillText(`${race.track.name.toUpperCase()}${race.weather && race.weather.rain ? '  ·  RAIN' : ''}${champTag}`, VIEW_W / 2, 42);
   ctx.textAlign = 'left';
 
   // Slipstream callout: the player is drafting the car ahead.
@@ -516,6 +556,19 @@ function drawHud(ctx, game) {
     ctx.fillStyle = '#aee6ff';
     ctx.font = 'bold 20px "Trebuchet MS", Verdana, sans-serif';
     ctx.fillText('≫ SLIPSTREAM +7% TOP SPEED', VIEW_W / 2, 95);
+    ctx.textAlign = 'left';
+  }
+
+  // Feat-unlock toast, under the slipstream callout.
+  if (game.featToastT > 0 && game.featToast) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, game.featToastT);
+    panel(ctx, VIEW_W / 2 - 280, 116, 560, 40);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffd23e';
+    ctx.font = 'bold 19px "Trebuchet MS", Verdana, sans-serif';
+    ctx.fillText(game.featToast, VIEW_W / 2, 143);
+    ctx.restore();
     ctx.textAlign = 'left';
   }
 

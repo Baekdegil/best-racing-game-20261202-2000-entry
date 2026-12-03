@@ -141,6 +141,23 @@ export function curvatureAhead(track, along, ahead) {
   return sum / steps;
 }
 
+/** Sharpest curvature anywhere in the next `ahead` pixels from `along`.
+ * Unlike the average, one tight hairpin inside the window is enough to
+ * make the AI brake for it — the average diluted a single sharp corner
+ * into a gentle one, and the car arrived too fast and wedged itself
+ * against the outside wall (the final corner, about once a lap). */
+export function maxCurvatureAhead(track, along, ahead) {
+  const n = track.samples.length;
+  const start = Math.floor((along / track.totalLength) * n) % n;
+  const steps = Math.max(1, Math.floor(ahead / 40));
+  let max = 0;
+  for (let k = 0; k < steps; k++) {
+    const c = Math.abs(track.curve[(start + k) % n]);
+    if (c > max) max = c;
+  }
+  return max;
+}
+
 export const TRACK_DEFS = [
   {
     id: 'ember-ring',

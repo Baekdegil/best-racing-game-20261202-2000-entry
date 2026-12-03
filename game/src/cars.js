@@ -101,9 +101,43 @@ export const CAR_DEFS = [
     body: 'muscle',
     blurb: 'Top speed 640 · Big V8 launch, wide shoulders, brakes late.',
   },
+  {
+    id: 'dartling',
+    name: 'Dartling K1',
+    tag: 'Kart',
+    color: '#f2e33c',
+    dark: '#8f7a08',
+    accent: '#e53238',
+    // A featherweight kart: launches like a rocket, turns on a coin,
+    // but runs out of speed on the long straight.
+    topSpeed: 610,
+    accel: 600,
+    brake: 900,
+    grip: 0.99,
+    steer: 2.7,
+    body: 'kart',
+    blurb: 'Top speed 610 · Featherweight kart. Rocket launch, turns on a coin.',
+  },
+  {
+    id: 'atlas',
+    name: 'Atlas GT',
+    tag: 'Heavy GT',
+    color: '#2b4fd8',
+    dark: '#16297a',
+    accent: '#ffd23e',
+    // A heavy grand tourer: huge grip and a big wing, slow to get going
+    // but rock-steady flat out through the fast corners.
+    topSpeed: 680,
+    accel: 470,
+    brake: 790,
+    grip: 0.96,
+    steer: 2.2,
+    body: 'gt',
+    blurb: 'Top speed 680 · Heavy GT. Huge grip, rock-steady flat out.',
+  },
 ];
 
-/** The AI field: the five cars the player did not pick, in race order. */
+/** The AI field: the seven cars the player did not pick, in race order. */
 export function aiCarDefs(playerCarId) {
   return CAR_DEFS.filter((c) => c.id !== playerCarId);
 }
@@ -111,3 +145,45 @@ export function aiCarDefs(playerCarId) {
 export function carDefById(id) {
   return CAR_DEFS.find((c) => c.id === id) ?? CAR_DEFS[1];
 }
+
+// --- Car setups ---------------------------------------------------------
+// Three setups per car, picked on the select screen. Each one visibly
+// changes the car's numbers and really changes how it drives: Top Speed
+// trades grip and launch for straight-line pace, Grip trades top speed
+// for cornering bite and braking. Balanced is the car's factory numbers.
+
+export const SETUPS = [
+  {
+    id: 'balanced', name: 'Balanced',
+    top: 1.0, accel: 1.0, grip: 1.0, brake: 1.0, steer: 1.0,
+    blurb: 'Factory numbers. No surprises.',
+  },
+  {
+    id: 'topspeed', name: 'Top Speed',
+    top: 1.07, accel: 0.93, grip: 0.94, brake: 0.97, steer: 0.97,
+    blurb: '+7% top speed, softer grip and launch.',
+  },
+  {
+    id: 'grip', name: 'Grip',
+    top: 0.95, accel: 1.05, grip: 1.08, brake: 1.05, steer: 1.05,
+    blurb: '+8% grip, sharper steering, lower top speed.',
+  },
+];
+
+/** A copy of a car def with one setup's multipliers applied. */
+export function applySetup(def, setup) {
+  const s = SETUPS[setup % SETUPS.length];
+  return {
+    ...def,
+    setupId: s.id,
+    setupName: s.name,
+    topSpeed: Math.round(def.topSpeed * s.top),
+    accel: Math.round(def.accel * s.accel),
+    brake: Math.round(def.brake * s.brake),
+    grip: def.grip * s.grip,
+    steer: def.steer * s.steer,
+  };
+}
+
+/** Championship points for finishing positions 1st..8th. */
+export const CHAMP_POINTS = [25, 18, 15, 12, 10, 8, 6, 4];

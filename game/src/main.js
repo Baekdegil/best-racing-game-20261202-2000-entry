@@ -5,13 +5,14 @@
 // The loop runs on a fixed 60 Hz step so the race plays the same on any
 // machine; rendering draws the current state every animation frame.
 
-import { CAR_DEFS } from './cars.js';
+import { CAR_DEFS, CHAMP_POINTS, SETUPS } from './cars.js';
 import { TRACK_DEFS } from './tracks.js';
 import { makeCarState, resetCarToTrack, stepCar, TOTAL_LAPS } from './physics.js';
 import { aiDrive, assignAiPace, raceDistance } from './ai.js';
 import { formatShortTime, makeRace, racePositions, stepLap } from './race.js';
 import { drawRace } from './render.js';
-import { drawResults, drawSelect, drawTitle } from './menus.js';
+import { drawChampion, drawResults, drawSelect, drawTitle } from './menus.js';
+import { FAST_LAP_THRESHOLD, loadFeats, unlockFeat } from './feats.js';
 import {
   beep, ensureAudio, playFinishFanfare, playLapJingle, startMenuMusic,
   stopMenuMusic, toggleMute, updateEngine,
@@ -27,14 +28,22 @@ const ctx = canvas.getContext('2d');
 const debugEl = document.getElementById('debug');
 
 const game = {
-  screen: 'title', // title | select | race | results
+  screen: 'title', // title | select | race | results | champion
+  mode: 'single', // single | champ
   carIndex: 1,
   trackIndex: 0,
   weatherIndex: 0,
+  setupIndex: 0,
+  gridLast: false,
+  champ: null, // { round, points: {carId: pts}, rounds: [[carIds...]] }
   carDefs: CAR_DEFS,
   race: null,
   buttons: [],
   showHelp: false,
+  showFeats: false,
+  feats: loadFeats(),
+  featToast: '',
+  featToastT: 0,
   paused: false,
   flashText: '',
   flashT: 0,
@@ -50,19 +59,73 @@ const game = {
   testMode: false,
   testDone: false,
   slipstreamT: 0,
+  playerScraped: false,
+  playerGridSlot: 0,
+  draftToastShown: false,
+  champAutoT: 0,
+  resultsOpened: false,
   time: 0,
 };
 
 installInput(canvas);
 
 function startRace() {
-  buildRace(game, game.carIndex, game.trackIndex, game.weatherIndex);
+  const trackIndex = game.champ ? game.champ.round : game.trackIndex;
+  buildRace(game, game.carIndex, trackIndex, game.weatherIndex, game.setupIndex, game.gridLast);
   game.screen = 'race';
   game.race.state = 'countdown';
   game.race.countdownT = 0;
   game.race.lights = 0;
+  game.resultsOpened = false;
+  game.champAutoT = 0;
   stopMenuMusic();
   ensureAudio();
+}
+
+/** Start a fresh championship: the same car and setup race all three
+ * tracks in order, points per finish, champion at the end. */
+function startChampionship() {
+  game.champ = {
+    round: 0,
+    points: {},
+    rounds: [],
+  };
+  for (const def of CAR_DEFS) game.champ.points[def.id] = 0;
+  game.mode = 'champ';
+  startRace();
+}
+
+/** Show a feat-unlock toast (and queue nothing — the feats panel lists
+ * everything unlocked). Returns nothing; unlockFeat already persisted. */
+function toastFeat(feat) {
+  if (!feat) return;
+  game.featToast = `🏆 FEAT UNLOCKED: ${feat.name} — ${feat.desc}`;
+  game.featToastT = 4;
+}
+
+const TRACK_FEAT = { 'ember-ring': 'ember-win', 'cinder-docks': 'docks-win', 'sunset-coast': 'coast-win' };
+
+/** Check the feats a finished race can unlock for the player. */
+function checkRaceFeats() {
+  const race = game.race;
+  if (!race) return;
+  const positions = racePositions(race);
+  const player = race.cars[0];
+  const pos = positions.indexOf(player) + 1;
+  const won = pos === 1;
+  if (won) {
+    toastFeat(unlockFeat(game.feats, 'first-win'));
+    const trackFeat = TRACK_FEAT[race.track.id];
+    if (trackFeat) toastFeat(unlockFeat(game.feats, trackFeat));
+    if (race.weather && race.weather.rain) toastFeat(unlockFeat(game.feats, 'rain-win'));
+    if (game.playerGridSlot === 7) toastFeat(unlockFeat(game.feats, 'last-to-first'));
+  }
+  if (player.bestLap !== null && player.bestLap < FAST_LAP_THRESHOLD) {
+    toastFeat(unlockFeat(game.feats, 'fast-lap'));
+  }
+  if (player.finished && !game.playerScraped) {
+    toastFeat(unlockFeat(game.feats, 'clean-race'));
+  }
 }
 
 function openResults() {
@@ -75,6 +138,17 @@ function openResults() {
       car.finished = true;
       car.finishTime = race.raceTime + remaining / Math.max(200, car.def.topSpeed * 0.85);
     }
+  }
+  checkRaceFeats();
+  // Championship points: 25-18-15-12-10-8-6-4 for the eight finishers.
+  if (game.champ) {
+    const positions = racePositions(race);
+    const order = [];
+    positions.forEach((car, i) => {
+      game.champ.points[car.def.id] = (game.champ.points[car.def.id] ?? 0) + CHAMP_POINTS[i];
+      order.push(car.def.id);
+    });
+    game.champ.rounds.push(order);
   }
   game.screen = 'results';
   game.finishDelay = -1;
@@ -150,18 +224,25 @@ function updateRace(dt) {
 
   race.raceTime += dt;
   const player = race.cars[0];
-  const drive = game.autopilot ? aiDrive(player, race.track, player, dt) : readDrive();
+  const drive = game.autopilot ? aiDrive(player, race.track, player, dt, race.weather) : readDrive();
   const mods = race.weather ?? { grip: 1, top: 1 };
 
   for (let i = 0; i < race.cars.length; i++) {
     const car = race.cars[i];
     if (car.finished) continue;
-    const input = i === 0 ? drive : aiDrive(car, race.track, player, dt);
+    const input = i === 0 ? drive : aiDrive(car, race.track, player, dt, race.weather);
     // Slipstream: drafting the car ahead grants a small top-speed boost,
     // for the player and the AI alike.
     const drafting = slipstreamFor(car, race.cars, race.track);
     car.slipstream = drafting;
-    if (drafting && i === 0) game.slipstreamT += dt;
+    if (drafting && i === 0) {
+      game.slipstreamT += dt;
+      // Slipstream Artist: 10 s of drafting in a single race.
+      if (game.slipstreamT >= 10 && !game.draftToastShown) {
+        game.draftToastShown = true;
+        toastFeat(unlockFeat(game.feats, 'draft-10'));
+      }
+    }
     const carMods = drafting
       ? { grip: mods.grip, top: mods.top * SLIPSTREAM_TOP }
       : mods;
@@ -179,21 +260,51 @@ function updateRace(dt) {
       } else {
         car.stuckT = 0;
       }
+      // Monotonic along-track progress: `along` wraps from the lap length
+      // back to zero at the line, and the lap counter only increments
+      // after the checkpoints — so the raw race distance drops at the
+      // first line crossing and stays stale for the whole of lap 1. Track
+      // progress with wrap handling instead, so the checks below always
+      // know how recently the car genuinely advanced.
+      const totalLen = race.track.totalLength;
+      let dAlong = car.along - (car.prevAlong ?? car.along);
+      if (dAlong < -totalLen / 2) dAlong += totalLen;
+      if (dAlong > totalLen / 2) dAlong -= totalLen;
+      car.monoDist = (car.monoDist ?? 0) + Math.max(0, dAlong);
+      car.prevAlong = car.along;
+      // First sighting: the mark is now, not race time zero — a shot
+      // that starts mid-race (raceTime 19.4) must not look stalled.
+      if (car.monoMark === undefined) {
+        car.monoMark = car.monoDist;
+        car.monoTime = race.raceTime;
+      }
+      const resetProgress = () => {
+        car.monoMark = car.monoDist;
+        car.monoTime = race.raceTime;
+        car.stuckT = 0;
+        car.scrapeT = 0;
+      };
       // No-progress recovery: a car that crawls along a wall without
       // advancing — the pile-up past a sharp corner, where it is moving
       // too fast for the speed-based check but its race distance never
       // grows — is put back on the centreline after 2.5 s. A car racing
       // normally covers 40 px in a fraction of a second, so this only
       // ever fires on a genuinely wedged car.
-      const dist = raceDistance(car, race.track);
-      if (dist - (car.progressMark ?? 0) > 40) {
-        car.progressMark = dist;
-        car.progressTime = race.raceTime;
-      } else if (race.raceTime - (car.progressTime ?? 0) > 2.5 && !car.finished) {
+      if (car.monoDist - (car.monoMark ?? 0) > 40) {
+        car.monoMark = car.monoDist;
+        car.monoTime = race.raceTime;
+      } else if (race.raceTime - (car.monoTime ?? 0) > 2.5 && !car.finished) {
         resetCarToTrack(car, race.track);
-        car.progressMark = raceDistance(car, race.track);
-        car.progressTime = race.raceTime;
-        car.stuckT = 0;
+        resetProgress();
+      }
+      // Wedge recovery: a car scraping the wall while barely advancing
+      // is wedged against it — steering barely bites at crawl speed, so
+      // it cannot turn away on its own. A car that brushes the wall
+      // while still advancing along the track is just racing wide, so
+      // scraping alone never resets it — only scraping with no progress.
+      if (car.scraping && race.raceTime - (car.monoTime ?? 0) > 1.5) {
+        resetCarToTrack(car, race.track);
+        resetProgress();
       }
     }
     if (car.drifting) {
@@ -202,7 +313,10 @@ function updateRace(dt) {
     }
     if (events.scraped) {
       spawnSparks(car, 3, '#ffb347');
-      if (i === 0) game.shakeT = 0.22;
+      if (i === 0) {
+        game.shakeT = 0.22;
+        game.playerScraped = true;
+      }
     }
     if (car.offTrack && Math.random() < 0.3) spawnDust(car);
     const lapEvent = stepLap(car, race.track, race.raceTime);
@@ -248,13 +362,21 @@ function handleMenuClick() {
   ensureAudio();
   for (const b of game.buttons) {
     if (!buttonHit(b).clicked) continue;
-    if (b.id === 'race') { game.screen = 'select'; startMenuMusic(); }
+    if (b.id === 'race') { game.mode = 'single'; game.screen = 'select'; startMenuMusic(); }
+    else if (b.id === 'champ') { game.mode = 'champ'; game.screen = 'select'; startMenuMusic(); }
+    else if (b.id === 'feats') game.showFeats = !game.showFeats;
     else if (b.id === 'how') game.showHelp = !game.showHelp;
     else if (b.id === 'back') game.screen = 'title';
-    else if (b.id === 'go') startRace();
+    else if (b.id === 'go') { if (game.mode === 'champ') startChampionship(); else startRace(); }
     else if (b.id === 'again') startRace();
-    else if (b.id === 'change') game.screen = 'select';
+    else if (b.id === 'next') { game.champ.round++; startRace(); }
+    else if (b.id === 'standings') openChampion();
+    else if (b.id === 'champ-again') startChampionship();
+    else if (b.id === 'champ-change') { game.champ = null; game.mode = 'single'; game.screen = 'select'; }
+    else if (b.id === 'change') { game.champ = null; game.mode = 'single'; game.screen = 'select'; }
+    else if (b.id === 'grid') game.gridLast = !game.gridLast;
     else if (b.weather !== undefined) game.weatherIndex = b.weather;
+    else if (b.setup !== undefined) game.setupIndex = b.setup;
     else if (b.car !== undefined) game.carIndex = b.car;
     else if (b.track !== undefined) game.trackIndex = b.track;
     return;
@@ -262,11 +384,23 @@ function handleMenuClick() {
   if (game.screen === 'title' && game.showHelp) game.showHelp = false;
 }
 
+/** Open the championship standings screen (and the Grand Champion feat
+ * when the player leads the points after the final round). */
+function openChampion() {
+  if (game.champ && game.champ.round >= TRACK_DEFS.length - 1) {
+    const playerId = game.carDefs[game.carIndex].id;
+    const leader = Object.entries(game.champ.points).sort((a, b) => b[1] - a[1])[0];
+    if (leader && leader[0] === playerId) toastFeat(unlockFeat(game.feats, 'champ-win'));
+  }
+  game.screen = 'champion';
+}
+
 function update(dt) {
   game.time += dt;
   game.flashT = Math.max(0, game.flashT - dt);
   game.goT = Math.max(0, game.goT - dt);
   game.shakeT = Math.max(0, game.shakeT - dt);
+  game.featToastT = Math.max(0, game.featToastT - dt);
 
   if (game.frozen || game.shotHold) return;
   if (game.shotWarmup > 0) {
@@ -281,8 +415,9 @@ function update(dt) {
 
   if (game.screen === 'title') {
     handleMenuClick();
-    if (wasPressed('Enter')) { game.screen = 'select'; startMenuMusic(); ensureAudio(); }
+    if (wasPressed('Enter')) { game.mode = 'single'; game.screen = 'select'; startMenuMusic(); ensureAudio(); }
     if (wasPressed('KeyH')) game.showHelp = !game.showHelp;
+    if (wasPressed('KeyF')) game.showFeats = !game.showFeats;
     return;
   }
   if (game.screen === 'select') {
@@ -292,14 +427,57 @@ function update(dt) {
     if (wasPressed('ArrowUp') || wasPressed('KeyW')) game.trackIndex = (game.trackIndex + TRACK_DEFS.length - 1) % TRACK_DEFS.length;
     if (wasPressed('ArrowDown') || wasPressed('KeyS')) game.trackIndex = (game.trackIndex + 1) % TRACK_DEFS.length;
     if (wasPressed('KeyV')) game.weatherIndex = (game.weatherIndex + 1) % 2;
-    if (wasPressed('Enter')) startRace();
+    if (wasPressed('KeyC')) game.setupIndex = (game.setupIndex + 1) % SETUPS.length;
+    if (wasPressed('KeyG')) game.gridLast = !game.gridLast;
+    if (wasPressed('Enter')) { if (game.mode === 'champ') startChampionship(); else startRace(); }
     if (wasPressed('Escape')) game.screen = 'title';
     return;
   }
   if (game.screen === 'results') {
     handleMenuClick();
-    if (wasPressed('Enter')) startRace();
-    if (wasPressed('Escape')) game.screen = 'select';
+    if (wasPressed('Enter')) {
+      if (game.champ && game.champ.round < TRACK_DEFS.length - 1) { game.champ.round++; startRace(); }
+      else if (game.champ) openChampion();
+      else startRace();
+    }
+    if (wasPressed('Escape')) { game.champ = null; game.mode = 'single'; game.screen = 'select'; }
+    // Play-test mode, championship: walk the rounds on its own.
+    if (game.testMode && game.champ && !game.testDone) {
+      game.champAutoT += dt;
+      if (game.champAutoT > 1) {
+        game.champAutoT = 0;
+        if (game.champ.round < TRACK_DEFS.length - 1) { game.champ.round++; startRace(); }
+        else openChampion();
+      }
+    }
+    return;
+  }
+  if (game.screen === 'champion') {
+    handleMenuClick();
+    if (wasPressed('Enter')) startChampionship();
+    if (wasPressed('Escape')) { game.champ = null; game.mode = 'single'; game.screen = 'select'; }
+    // Play-test mode: the championship is done — report the standings.
+    if (game.testMode && game.champ && !game.testDone) {
+      game.testDone = true;
+      const standings = Object.entries(game.champ.points)
+        .map(([id, pts]) => ({ id, name: game.carDefs.find((d) => d.id === id)?.name ?? id, points: pts }))
+        .sort((a, b) => b.points - a.points);
+      const playerId = game.carDefs[game.carIndex].id;
+      const outcome = {
+        test: 'champ',
+        finished: true,
+        champion: standings[0]?.name ?? null,
+        playerPosition: standings.findIndex((s) => s.id === playerId) + 1,
+        playerPoints: game.champ.points[playerId] ?? 0,
+        standings,
+        rounds: game.champ.rounds,
+        feats: [...game.feats],
+        weather: game.race?.weather ? game.race.weather.id : 'clear',
+      };
+      debugEl.textContent = JSON.stringify(outcome);
+      document.title = `CHAMP DONE champ=${outcome.champion}`;
+      game.frozen = true;
+    }
     return;
   }
 
@@ -320,10 +498,21 @@ function update(dt) {
   // Play-test mode: report once every car has finished, or the race times
   // out (180 s) — a car that never finishes is a stuck car, and the report
   // must say so instead of silently passing on the player's finish alone.
+  // In a championship the race flows into the results screen instead,
+  // and the rounds walk themselves from there.
   if (game.testMode && !game.testDone) {
     const allFinished = game.race.cars.every((c) => c.finished);
     const timedOut = game.race.raceTime > 180;
-    if (allFinished || timedOut) {
+    if (game.champ && (allFinished || timedOut) && !game.resultsOpened) {
+      game.resultsOpened = true;
+      openResults();
+      return;
+    }
+    if ((allFinished || timedOut) && !game.champ) {
+      // The results screen is where the race-end feats are checked, so
+      // open it first — otherwise a win in test mode would never unlock
+      // first-win, the track wins, fast-lap or clean-race.
+      openResults();
       game.testDone = true;
       const player = game.race.cars[0];
       const positions = racePositions(game.race);
@@ -339,6 +528,10 @@ function update(dt) {
         slipstreamTime: Number(game.slipstreamT.toFixed(1)),
         track: game.race.track.name,
         weather: game.race.weather ? game.race.weather.id : 'clear',
+        setup: game.race.cars[0].def.setupName ?? null,
+        gridSlot: game.playerGridSlot,
+        scraped: game.playerScraped,
+        feats: [...game.feats],
         cars: game.race.cars.map((c) => ({
           name: c.def.name,
           finished: c.finished,
@@ -390,6 +583,8 @@ function render() {
     game.buttons = drawSelect(ctx, game, game.time);
   } else if (game.screen === 'results') {
     game.buttons = drawResults(ctx, game);
+  } else if (game.screen === 'champion') {
+    game.buttons = drawChampion(ctx, game);
   } else if (game.race) {
     drawRace(ctx, game, game.time);
   }
@@ -414,8 +609,8 @@ function frame(now) {
 
 // --- boot ---
 const query = readQuery();
-game.autopilot = query.get('auto') === '1' || query.get('test') === 'lap';
-game.testMode = query.get('test') === 'lap';
+game.autopilot = query.get('auto') === '1' || query.get('test') === 'lap' || query.get('test') === 'champ';
+game.testMode = query.get('test') === 'lap' || query.get('test') === 'champ';
 const shotScreen = applyShot(game, query);
 if (shotScreen) {
   if (shotScreen === 'race' && query.get('shot') === 'race') {
@@ -426,12 +621,23 @@ if (shotScreen) {
 }
 if (game.testMode && !game.race) {
   // ?test=lap with no shot: start a race and let the autopilot drive it.
-  const testTrack = Number(query.get('track') || 0);
+  // ?test=champ: run a whole 3-race championship the same way.
   const testCar = Number(query.get('car') || 1);
   const testWeather = Number(query.get('weather') || 0);
-  buildRace(game, testCar, testTrack, testWeather);
-  game.screen = 'race';
-  game.race.state = 'racing';
-  game.race.raceTime = 0;
+  game.carIndex = testCar;
+  game.weatherIndex = testWeather;
+  game.setupIndex = Number(query.get('setup') || 0);
+  game.gridLast = query.get('grid') === 'last';
+  if (query.get('test') === 'champ') {
+    startChampionship();
+    game.race.state = 'racing';
+    game.race.raceTime = 0;
+  } else {
+    const testTrack = Number(query.get('track') || 0);
+    buildRace(game, testCar, testTrack, testWeather, game.setupIndex, game.gridLast);
+    game.screen = 'race';
+    game.race.state = 'racing';
+    game.race.raceTime = 0;
+  }
 }
 requestAnimationFrame(frame);
