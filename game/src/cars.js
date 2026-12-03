@@ -69,9 +69,41 @@ export const CAR_DEFS = [
     body: 'pickup',
     blurb: 'Top speed 630 · A truck with a bed full of grip. Hard to push around.',
   },
+  {
+    id: 'comet',
+    name: 'Comet R2',
+    tag: 'Roadster',
+    color: '#a259e6',
+    dark: '#5b2a8f',
+    accent: '#ffd23e',
+    // Low, wide and slippery: near-Vortex speed with a steadier tail.
+    topSpeed: 690,
+    accel: 450,
+    brake: 780,
+    grip: 0.88,
+    steer: 2.45,
+    body: 'roadster',
+    blurb: 'Top speed 690 · Low and wide. Fast, planted, and hard to shake off.',
+  },
+  {
+    id: 'ironclad',
+    name: 'Ironclad V8',
+    tag: 'Muscle car',
+    color: '#2fae6e',
+    dark: '#145c36',
+    accent: '#ffffff',
+    // Big V8 grunt off the line, wide body, brakes late and muscles past.
+    topSpeed: 640,
+    accel: 540,
+    brake: 820,
+    grip: 0.93,
+    steer: 2.3,
+    body: 'muscle',
+    blurb: 'Top speed 640 · Big V8 launch, wide shoulders, brakes late.',
+  },
 ];
 
-/** The AI field: the three cars the player did not pick, in race order. */
+/** The AI field: the five cars the player did not pick, in race order. */
 export function aiCarDefs(playerCarId) {
   return CAR_DEFS.filter((c) => c.id !== playerCarId);
 }

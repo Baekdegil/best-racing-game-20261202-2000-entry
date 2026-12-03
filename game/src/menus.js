@@ -67,7 +67,7 @@ function menuBackdrop(ctx, trackDef, time) {
   ctx.fillStyle = '#ffd23e';
   ctx.font = 'bold 15px "Trebuchet MS", Verdana, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('A COMPLETE RACING GAME · 3 LAPS · 4 CARS · 3 TRACKS · RAIN OR SHINE', W / 2, H - 26);
+  ctx.fillText('A COMPLETE RACING GAME · 3 LAPS · 6 CARS · 3 TRACKS · RAIN OR SHINE', W / 2, H - 26);
   ctx.restore();
 }
 
@@ -80,7 +80,7 @@ export function drawTitle(ctx, game, time) {
   ctx.fillText('EMBERLINE GP', W / 2, 190);
   ctx.fillStyle = '#fff';
   ctx.font = 'bold 30px "Trebuchet MS", Verdana, sans-serif';
-  ctx.fillText('Three laps. Four cars. One finish line that means it.', W / 2, 240);
+  ctx.fillText('Three laps. Six cars. One finish line that means it.', W / 2, 240);
   ctx.fillStyle = '#9fe8b4';
   ctx.font = '20px "Trebuchet MS", Verdana, sans-serif';
   ctx.fillText('Brake early for the hairpin. Drift the S-curve. Beat the field.', W / 2, 276);
@@ -118,34 +118,34 @@ export function drawSelect(ctx, game, time) {
   ctx.fillText('PICK YOUR CAR', W / 2, 84);
   const buttons = [];
   CAR_DEFS.forEach((car, i) => {
-    const x = 32 + i * 308;
+    const x = 16 + i * 210;
     const y = 110;
     const selected = game.carIndex === i;
     ctx.fillStyle = selected ? 'rgba(255,210,62,0.16)' : 'rgba(12,16,22,0.8)';
-    roundRect(ctx, x, y, 292, 250, 14);
+    roundRect(ctx, x, y, 200, 250, 14);
     ctx.fill();
     ctx.strokeStyle = selected ? '#ffd23e' : 'rgba(255,255,255,0.3)';
     ctx.lineWidth = selected ? 3 : 2;
-    roundRect(ctx, x, y, 292, 250, 14);
+    roundRect(ctx, x, y, 200, 250, 14);
     ctx.stroke();
     // The car, drawn big, facing right.
     ctx.save();
-    ctx.translate(x + 146, y + 78);
-    ctx.scale(2.4, 2.4);
+    ctx.translate(x + 100, y + 72);
+    ctx.scale(1.7, 1.7);
     drawCarMini(ctx, car);
     ctx.restore();
     ctx.fillStyle = car.color;
-    ctx.font = 'bold 28px "Trebuchet MS", Verdana, sans-serif';
-    ctx.fillText(car.name, x + 146, y + 168);
+    ctx.font = 'bold 18px "Trebuchet MS", Verdana, sans-serif';
+    ctx.fillText(car.name, x + 100, y + 168);
     ctx.fillStyle = '#ffd23e';
-    ctx.font = 'bold 17px "Trebuchet MS", Verdana, sans-serif';
-    ctx.fillText(car.tag.toUpperCase(), x + 146, y + 194);
+    ctx.font = 'bold 13px "Trebuchet MS", Verdana, sans-serif';
+    ctx.fillText(car.tag.toUpperCase(), x + 100, y + 192);
     ctx.fillStyle = '#ddd';
-    ctx.font = '15px "Trebuchet MS", Verdana, sans-serif';
+    ctx.font = '14px "Trebuchet MS", Verdana, sans-serif';
     ctx.textAlign = 'center';
-    wrapText(ctx, car.blurb, x + 146, y + 216, 262, 19);
+    wrapText(ctx, car.blurb, x + 100, y + 214, 180, 17);
     ctx.textAlign = 'left';
-    buttons.push({ id: `car-${i}`, label: '', x, y, w: 292, h: 250, car: i });
+    buttons.push({ id: `car-${i}`, label: '', x, y, w: 200, h: 250, car: i });
   });
 
   ctx.fillStyle = '#fff';
@@ -265,6 +265,43 @@ function drawCarMini(ctx, car) {
     ctx.beginPath();
     ctx.roundRect(4, -8, 6, 16, 2);
     ctx.fill();
+  } else if (car.body === 'roadster') {
+    for (const [wx, wy] of [[-15, -14], [-15, 14], [13, -14], [13, 14]]) {
+      ctx.fillRect(wx - 7, wy - 5, 14, 10);
+    }
+    ctx.fillStyle = car.color;
+    ctx.beginPath();
+    ctx.roundRect(-26, -10, 52, 20, 9);
+    ctx.fill();
+    ctx.fillStyle = car.dark;
+    ctx.beginPath();
+    ctx.arc(-4, -5, 6, 0, Math.PI * 2);
+    ctx.arc(-4, 5, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#cfe8ff';
+    ctx.beginPath();
+    ctx.roundRect(2, -8, 9, 16, 3);
+    ctx.fill();
+    ctx.fillStyle = car.dark;
+    ctx.fillRect(-28, -14, 4, 28);
+  } else if (car.body === 'muscle') {
+    for (const [wx, wy] of [[-15, -15], [-15, 15], [14, -15], [14, 15]]) {
+      ctx.fillRect(wx - 8, wy - 5, 16, 10);
+    }
+    ctx.fillStyle = car.color;
+    ctx.beginPath();
+    ctx.roundRect(-27, -13, 54, 26, 7);
+    ctx.fill();
+    ctx.fillStyle = car.dark;
+    ctx.beginPath();
+    ctx.roundRect(8, -7, 14, 14, 3);
+    ctx.fill();
+    ctx.fillStyle = '#cfe8ff';
+    ctx.beginPath();
+    ctx.roundRect(-6, -10, 10, 20, 3);
+    ctx.fill();
+    ctx.fillStyle = car.dark;
+    ctx.fillRect(-27, -15, 4, 30);
   } else {
     for (const [wx, wy] of [[-15, -14], [-15, 14], [14, -14], [14, 14]]) {
       ctx.fillRect(wx - 8, wy - 5, 16, 10);
@@ -309,7 +346,7 @@ export function drawResults(ctx, game) {
   ctx.textAlign = 'center';
   const positions = racePositions(race);
   const playerPos = positions.indexOf(race.cars[0]) + 1;
-  const titles = ['🏆 YOU WIN!', '2ND PLACE', '3RD PLACE', '4TH PLACE'];
+  const titles = ['🏆 YOU WIN!', '2ND PLACE', '3RD PLACE', '4TH PLACE', '5TH PLACE', '6TH PLACE'];
   ctx.fillStyle = playerPos === 1 ? '#ffd23e' : '#fff';
   ctx.font = 'bold 64px "Trebuchet MS", Verdana, sans-serif';
   ctx.fillText(playerPos === 1 ? '🏆 YOU WIN!' : titles[playerPos - 1], W / 2, 120);
@@ -323,36 +360,36 @@ export function drawResults(ctx, game) {
     time: car.finishTime,
     best: car.bestLap,
   }));
-  const y0 = 210;
+  const y0 = 196;
   ctx.textAlign = 'left';
   rows.forEach((row, i) => {
-    const y = y0 + i * 76;
+    const y = y0 + i * 62;
     const isPlayer = row.car === race.cars[0];
     ctx.fillStyle = isPlayer ? 'rgba(255,210,62,0.18)' : 'rgba(255,255,255,0.06)';
-    roundRect(ctx, W / 2 - 360, y, 720, 62, 12);
+    roundRect(ctx, W / 2 - 360, y, 720, 54, 12);
     ctx.fill();
     ctx.fillStyle = row.pos === 1 ? '#ffd23e' : '#fff';
-    ctx.font = 'bold 34px "Trebuchet MS", Verdana, sans-serif';
-    ctx.fillText(`${row.pos}`, W / 2 - 330, y + 42);
+    ctx.font = 'bold 30px "Trebuchet MS", Verdana, sans-serif';
+    ctx.fillText(`${row.pos}`, W / 2 - 330, y + 37);
     ctx.fillStyle = row.car.def.color;
     ctx.beginPath();
-    ctx.arc(W / 2 - 270, y + 31, 14, 0, Math.PI * 2);
+    ctx.arc(W / 2 - 270, y + 27, 13, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#fff';
-    ctx.font = 'bold 26px "Trebuchet MS", Verdana, sans-serif';
-    ctx.fillText(`${row.car.def.name}${isPlayer ? '  (YOU)' : ''}`, W / 2 - 240, y + 40);
+    ctx.font = 'bold 24px "Trebuchet MS", Verdana, sans-serif';
+    ctx.fillText(`${row.car.def.name}${isPlayer ? '  (YOU)' : ''}`, W / 2 - 240, y + 35);
     ctx.textAlign = 'right';
-    ctx.font = '22px "Trebuchet MS", Verdana, sans-serif';
+    ctx.font = '20px "Trebuchet MS", Verdana, sans-serif';
     ctx.fillStyle = '#ddd';
-    ctx.fillText(`TOTAL ${formatTime(row.time)}`, W / 2 + 330, y + 30);
+    ctx.fillText(`TOTAL ${formatTime(row.time)}`, W / 2 + 330, y + 26);
     ctx.fillStyle = '#9fe8b4';
-    ctx.font = '18px "Trebuchet MS", Verdana, sans-serif';
-    ctx.fillText(`BEST ${formatTime(row.best)}`, W / 2 + 330, y + 54);
+    ctx.font = '17px "Trebuchet MS", Verdana, sans-serif';
+    ctx.fillText(`BEST ${formatTime(row.best)}`, W / 2 + 330, y + 48);
     ctx.textAlign = 'left';
   });
 
-  const again = { id: 'again', label: 'RACE AGAIN  ▶', x: W / 2 - 350, y: 560, w: 330, h: 64 };
-  const change = { id: 'change', label: 'CHANGE CAR / TRACK', x: W / 2 + 20, y: 560, w: 330, h: 64 };
+  const again = { id: 'again', label: 'RACE AGAIN  ▶', x: W / 2 - 350, y: 600, w: 330, h: 56 };
+  const change = { id: 'change', label: 'CHANGE CAR / TRACK', x: W / 2 + 20, y: 600, w: 330, h: 56 };
   drawButton(ctx, again, true);
   drawButton(ctx, change, false);
   return [again, change];

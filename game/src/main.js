@@ -20,6 +20,7 @@ import {
   buttonHit, consumeClick, installInput, isDown, readDrive, wasPressed,
 } from './input.js';
 import { applyShot, buildRace, readQuery } from './shots.js';
+import { SLIPSTREAM_TOP, slipstreamFor } from './slipstream.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -48,6 +49,7 @@ const game = {
   autopilot: false,
   testMode: false,
   testDone: false,
+  slipstreamT: 0,
   time: 0,
 };
 
@@ -155,7 +157,15 @@ function updateRace(dt) {
     const car = race.cars[i];
     if (car.finished) continue;
     const input = i === 0 ? drive : aiDrive(car, race.track, player, dt);
-    const events = stepCar(car, input, race.track, dt, mods);
+    // Slipstream: drafting the car ahead grants a small top-speed boost,
+    // for the player and the AI alike.
+    const drafting = slipstreamFor(car, race.cars, race.track);
+    car.slipstream = drafting;
+    if (drafting && i === 0) game.slipstreamT += dt;
+    const carMods = drafting
+      ? { grip: mods.grip, top: mods.top * SLIPSTREAM_TOP }
+      : mods;
+    const events = stepCar(car, input, race.track, dt, carMods);
     // Stuck recovery: a car wedged against a wall at near-zero speed while
     // trying to drive gets put back on the centreline (AI and autopilot
     // only — a human driver presses R for the same).
@@ -167,6 +177,22 @@ function updateRace(dt) {
           car.stuckT = 0;
         }
       } else {
+        car.stuckT = 0;
+      }
+      // No-progress recovery: a car that crawls along a wall without
+      // advancing — the pile-up past a sharp corner, where it is moving
+      // too fast for the speed-based check but its race distance never
+      // grows — is put back on the centreline after 2.5 s. A car racing
+      // normally covers 40 px in a fraction of a second, so this only
+      // ever fires on a genuinely wedged car.
+      const dist = raceDistance(car, race.track);
+      if (dist - (car.progressMark ?? 0) > 40) {
+        car.progressMark = dist;
+        car.progressTime = race.raceTime;
+      } else if (race.raceTime - (car.progressTime ?? 0) > 2.5 && !car.finished) {
+        resetCarToTrack(car, race.track);
+        car.progressMark = raceDistance(car, race.track);
+        car.progressTime = race.raceTime;
         car.stuckT = 0;
       }
     }
@@ -310,6 +336,7 @@ function update(dt) {
         lapTimes: player.lapTimes,
         raceTime: game.race.raceTime,
         bestLap: player.bestLap,
+        slipstreamTime: Number(game.slipstreamT.toFixed(1)),
         track: game.race.track.name,
         weather: game.race.weather ? game.race.weather.id : 'clear',
         cars: game.race.cars.map((c) => ({
@@ -343,6 +370,11 @@ function updateDebug() {
     speedKmh: player ? Math.round(Math.abs(player.speed) * 0.32) : null,
     raceTime: race ? Number(race.raceTime.toFixed(2)) : null,
     bestLap: player ? player.bestLap : null,
+    slipstream: player ? player.slipstream : null,
+    slipAll: race ? race.cars.map((c) => (c.slipstream ? 1 : 0)).join('') : null,
+    carsXY: race ? race.cars.map((c) => `${Math.round(c.x)},${Math.round(c.y)}`).join(' ') : null,
+    carsAlong: race ? race.cars.map((c) => Math.round(c.along)).join(',') : null,
+    carsAng: race ? race.cars.map((c) => Number(c.angle.toFixed(2))).join(',') : null,
     track: race ? race.track.name : null,
     car: player ? player.def.name : null,
     frac: player && race ? Number((player.along / race.track.totalLength).toFixed(3)) : null,

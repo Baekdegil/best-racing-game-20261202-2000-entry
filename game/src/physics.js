@@ -28,6 +28,7 @@ export function makeCarState(def, track, gridSlot, gridTotal) {
     offTrack: false,
     scraping: false,
     drifting: false,
+    slipstream: false,
     lap: 1,
     progress: 0,
     along: 0,

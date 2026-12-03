@@ -28,9 +28,9 @@ export function buildRace(game, carIndex, trackIndex, weatherIndex = 0) {
   const tracks = allTracks();
   const track = tracks[trackIndex % tracks.length];
   const playerDef = game.carDefs[carIndex % game.carDefs.length];
-  const cars = [makeCarState(playerDef, track, 0, 4)];
+  const cars = [makeCarState(playerDef, track, 0, 6)];
   const rivals = aiCarDefs(playerDef.id);
-  rivals.forEach((def, i) => cars.push(makeCarState(def, track, i + 1, 4)));
+  rivals.forEach((def, i) => cars.push(makeCarState(def, track, i + 1, 6)));
   assignAiPace(cars.slice(1));
   game.race = makeRace(cars, track, weatherByIndex(weatherIndex ?? 0));
   game.race.cars.forEach((car) => {
@@ -43,6 +43,7 @@ export function buildRace(game, carIndex, trackIndex, weatherIndex = 0) {
   game.shakeT = 0;
   game.goT = 0;
   game.paused = false;
+  game.slipstreamT = 0;
   return game.race;
 }
 
@@ -90,21 +91,24 @@ export function applyShot(game, query) {
     const lap = Number(query.get('lap') || 2);
     // The cars sit just past the finish line on the long straight, at speed:
     // the gantry stays in frame behind them and nobody has to brake for the
-    // closing curve in the shot's short roll.
+    // closing curve in the shot's short roll. The player sits just behind
+    // the lead rival, in its slipstream, so the draft reads in the shot.
     const fracBase = Number(query.get('frac') || 0.06);
     race.cars.forEach((car, i) => {
       car.lap = lap;
       car.checkpoints = 3;
       car.lapStartTime = 0;
       car.bestLap = 47.8 + i * 0.9;
-      const frac = fracBase - i * 0.012;
+      const frac = i === 0 ? fracBase - 0.014 : fracBase - (i - 1) * 0.012;
       const idx = Math.floor(frac * track.samples.length);
       const p = track.samples[idx % track.samples.length];
       const heading = Math.atan2(
         track.samples[(idx + 1) % track.samples.length].y - track.samples[(idx - 1 + track.samples.length) % track.samples.length].y,
         track.samples[(idx + 1) % track.samples.length].x - track.samples[(idx - 1 + track.samples.length) % track.samples.length].x,
       );
-      const side = (i % 2 === 0 ? -1 : 1) * 22;
+      // Single file down the straight, all on the same line, so the player
+      // sits squarely in the lead rival's slipstream for the shot.
+      const side = -18;
       car.x = p.x - Math.sin(heading) * side;
       car.y = p.y + Math.cos(heading) * side;
       car.angle = heading;

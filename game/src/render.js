@@ -139,6 +139,48 @@ export function drawCar(ctx, car, isPlayer, time) {
     ctx.fill();
     ctx.fillStyle = def.color;
     ctx.fillRect(10, -12, 16, 24); // bonnet
+  } else if (def.body === 'roadster') {
+    // Low, wide roadster: long bonnet, twin humps, big rear wing.
+    ctx.fillStyle = '#111';
+    for (const [wx, wy] of [[-15, -14], [-15, 14], [13, -14], [13, 14]]) {
+      roundRect(ctx, wx - 7, wy - 5, 14, 10, 3);
+      ctx.fill();
+    }
+    ctx.fillStyle = def.color;
+    roundRect(ctx, -26, -10, 52, 20, 9);
+    ctx.fill();
+    ctx.fillStyle = def.dark;
+    ctx.beginPath();
+    ctx.arc(-4, -5, 6, 0, Math.PI * 2);
+    ctx.arc(-4, 5, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#cfe8ff';
+    roundRect(ctx, 2, -8, 9, 16, 3);
+    ctx.fill();
+    ctx.fillStyle = def.accent;
+    ctx.fillRect(-26, -10, 3, 20);
+    ctx.fillStyle = def.dark;
+    ctx.fillRect(-28, -14, 4, 28); // rear wing
+  } else if (def.body === 'muscle') {
+    // Wide muscle car: long hood scoop, chunky stance, rear spoiler.
+    ctx.fillStyle = '#111';
+    for (const [wx, wy] of [[-15, -15], [-15, 15], [14, -15], [14, 15]]) {
+      roundRect(ctx, wx - 8, wy - 5, 16, 10, 3);
+      ctx.fill();
+    }
+    ctx.fillStyle = def.color;
+    roundRect(ctx, -27, -13, 54, 26, 7);
+    ctx.fill();
+    ctx.fillStyle = def.dark;
+    roundRect(ctx, 8, -7, 14, 14, 3); // hood scoop
+    ctx.fill();
+    ctx.fillStyle = '#cfe8ff';
+    roundRect(ctx, -6, -10, 10, 20, 3); // windshield
+    ctx.fill();
+    ctx.fillStyle = def.accent;
+    ctx.fillRect(-27, -13, 54, 3);
+    ctx.fillStyle = def.dark;
+    ctx.fillRect(-27, -15, 4, 30); // rear spoiler
   } else {
     // Rally hatch: boxy, roof rails, chunky wheels.
     ctx.fillStyle = '#111';
@@ -361,6 +403,31 @@ function drawParticles(ctx, particles) {
   ctx.globalAlpha = 1;
 }
 
+function drawSlipstreamStreaks(ctx, race, time) {
+  // Wind streaks trailing behind any car riding in another's wake.
+  for (const car of race.cars) {
+    if (!car.slipstream) continue;
+    const fx = Math.cos(car.angle);
+    const fy = Math.sin(car.angle);
+    const lx = -fy;
+    const ly = fx;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(190,230,255,0.75)';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    for (const side of [-14, 0, 14]) {
+      const bx = car.x - fx * 26 + lx * side;
+      const by = car.y - fy * 26 + ly * side;
+      const len = 34 + ((time * 240 + side * 13) % 26);
+      ctx.beginPath();
+      ctx.moveTo(bx, by);
+      ctx.lineTo(bx - fx * len, by - fy * len);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
 function drawSpeedLines(ctx, speed, maxSpeed) {
   const strength = Math.max(0, (speed - maxSpeed * 0.55) / (maxSpeed * 0.45));
   if (strength <= 0) return;
@@ -441,6 +508,16 @@ function drawHud(ctx, game) {
   ctx.font = 'bold 20px "Trebuchet MS", Verdana, sans-serif';
   ctx.fillText(`${race.track.name.toUpperCase()}${race.weather && race.weather.rain ? '  ·  RAIN' : ''}`, VIEW_W / 2, 42);
   ctx.textAlign = 'left';
+
+  // Slipstream callout: the player is drafting the car ahead.
+  if (player.slipstream && race.state === 'racing') {
+    panel(ctx, VIEW_W / 2 - 150, 70, 300, 36);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#aee6ff';
+    ctx.font = 'bold 20px "Trebuchet MS", Verdana, sans-serif';
+    ctx.fillText('≫ SLIPSTREAM +7% TOP SPEED', VIEW_W / 2, 95);
+    ctx.textAlign = 'left';
+  }
 
   drawMinimap(ctx, game);
 
@@ -569,6 +646,7 @@ export function drawRace(ctx, game, time) {
   drawTrack(ctx, race.track, time);
   drawTyreMarks(ctx, game.tyreMarks);
   drawParticles(ctx, game.particles);
+  drawSlipstreamStreaks(ctx, race, time);
   // Cars furthest back first so the leader draws on top.
   const order = racePositions(race);
   for (let i = order.length - 1; i >= 0; i--) {

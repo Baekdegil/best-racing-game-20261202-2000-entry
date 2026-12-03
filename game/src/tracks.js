@@ -69,15 +69,44 @@ export function buildTrack(def) {
 /** Distance along the lap (0..totalLength) of the centreline sample nearest (x, y). */
 export function nearestProgress(track, x, y) {
   const s = track.samples;
+  const n = s.length;
   let best = 0;
   let bestD = Infinity;
-  for (let i = 0; i < s.length; i++) {
+  for (let i = 0; i < n; i++) {
     const dx = s[i].x - x;
     const dy = s[i].y - y;
     const d = dx * dx + dy * dy;
     if (d < bestD) { bestD = d; best = i; }
   }
-  return { index: best, distance: Math.sqrt(bestD), along: track.cum[best] };
+  // Smooth the along value: project onto the two segments touching the
+  // nearest sample and take the closer projection, so `along` advances
+  // steadily instead of jumping a whole sample spacing (up to ~65 px on
+  // the long straights) each time the nearest sample changes. A jumpy
+  // along makes along-track gaps — the slipstream check, the positions —
+  // read tens of pixels wrong from one frame to the next.
+  let along = track.cum[best];
+  let distance = Math.sqrt(bestD);
+  for (const [a, b] of [[(best - 1 + n) % n, best], [best, (best + 1) % n]]) {
+    const ax = s[a].x;
+    const ay = s[a].y;
+    const bx = s[b].x;
+    const by = s[b].y;
+    const abx = bx - ax;
+    const aby = by - ay;
+    const len2 = abx * abx + aby * aby;
+    if (len2 === 0) continue;
+    let t = ((x - ax) * abx + (y - ay) * aby) / len2;
+    t = Math.max(0, Math.min(1, t));
+    const px = ax + abx * t;
+    const py = ay + aby * t;
+    const d = Math.hypot(x - px, y - py);
+    if (d < distance) {
+      distance = d;
+      const segLen = Math.sqrt(len2);
+      along = (track.cum[a] + t * segLen) % track.totalLength;
+    }
+  }
+  return { index: best, distance, along };
 }
 
 /** Heading of the centreline at sample `index`. */
